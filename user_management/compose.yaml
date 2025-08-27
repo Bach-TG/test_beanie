@@ -1,0 +1,75 @@
+# TODO: Use env variables for path prefix and production host
+
+x-logging: &default-logging
+  driver: loki
+  options:
+    loki-url: "http://localhost:3100/loki/api/v1/push"
+    mode: non-blocking
+    max-buffer-size: 4m
+    loki-retries: "3"
+    loki-pipeline-stages: |
+      - multiline:
+          firstline: '^\d{4}-\d{2}-\d{2} \d{1,2}:\d{2}:\d{2}'
+          max_wait_time: 3s
+      - regex:
+          expression: '^(?P<time>\d{4}-\d{2}-\d{2} \d{1,2}:\d{2}:\d{2},\d{3}) (?P<message>(?s:.*))$$'
+
+services:
+  user-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      platforms:
+        - "linux/amd64"
+        - "linux/arm64"
+    image: registry-stag.loomix.ai/user-api:${TAG:-latest}
+    depends_on:
+      user-mongo:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - entire-app
+      - user-app
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.services.user.loadbalancer.server.port=8000"
+      # Development route
+      - "traefik.http.routers.user.rule=Host(`localhost`) && PathPrefix(`/v1/api/user`)"
+      - "traefik.http.routers.user.entrypoints=web"
+      - "traefik.http.routers.user.middlewares=secure-headers@file"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    logging: *default-logging
+
+  user-mongo:
+    image: mongo:latest
+    ports:
+      - "${MONGO_PORT}:27017"
+    volumes:
+      - "mongo_data:/data/db/"
+    env_file:
+      - .env
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - user-app
+
+networks:
+  entire-app:
+    name: entire-app-net
+    external: true
+  user-app:
+    name: user-app-net
+    driver: bridge
+
+volumes:
+  mongo_data:
+    name: user-mongo
+    driver: local

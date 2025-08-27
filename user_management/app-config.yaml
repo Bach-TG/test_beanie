@@ -1,0 +1,45 @@
+# NOTE: For all authentication and validation,
+# use a random generated-string from `openssl rand -hex "bits"`,
+# "bits" can be 16 or 32
+
+authentication:
+  cors:
+    allow_ips: # Use `null` if not needed
+      - "xxx.yyy.zzz"
+    allow_origins: # Use `null` if not needed
+      - "http://localhost:3000"
+    allow_origins_regex: "https://.*.example.org"
+  jwt_private:
+    algorithm: "HS256"
+    secret_key: "generated-string"
+    expire_minutes: "720"
+  jwt_public:
+    algorithm: "HS256"
+    secret_key: "generated-string"
+    expire_minutes: "720"
+  api_key:
+    name: "X-API-KEY"
+    value: "bach"
+
+services:
+  tempo:
+    url: "http://tempo:4317"
+    api_key: null
+
+database:
+  mongo:
+    host: "user-mongo"
+    internal_port: 27017
+    external_port: "${MONGO_PORT}"
+    username: "${MONGO_INITDB_ROOT_USERNAME}"
+    password: "${MONGO_INITDB_ROOT_PASSWORD}"
+    database: "Loomix"
+
+app:
+  name: "user-service"
+  title: "Loomix User Management API"
+  description: "API for interacting with User Management of Loomix system"
+  worker: 1
+  observability: true
+  proxy_root_path: "/v1/api/user"
+  uvicorn_logging_format: "%(asctime)s %(levelname)s [%(name)s] [%(filename)s:%(lineno)d] [trace_id=%(otelTraceID)s span_id=%(otelSpanID)s resource.service.name=%(otelServiceName)s] - %(message)s"
